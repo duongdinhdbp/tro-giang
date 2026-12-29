@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thử mô hình dịch</title>
+<style>
+body{margin:0;padding:12px;font:16px/1.45 -apple-system,system-ui,sans-serif}
+select,textarea,button{width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin:5px 0;border-radius:8px;border:1px solid #bbb}
+#run{background:#e8720c;color:#fff;border:0;font-weight:700}
+.r{border:1px solid #bbb;border-radius:8px;padding:8px;margin:8px 0}.r b{color:#e8720c}
+#st{font-weight:600}
+</style>
+</head>
+<body>
+<h3>Trang thử mô hình dịch</h3>
+<label>Bản mô hình</label>
+<select id="ver">
+<option value="q8">1. Bản đang dùng (khoảng 105 MB)</option>
+<option value="fp16">2. Bản vừa (khoảng 200 MB)</option>
+<option value="fp32">3. Bản đầy đủ (khoảng 400 MB)</option>
+</select>
+<label>Cách chạy</label>
+<select id="dev"><option value="wasm">Thường (CPU)</option><option value="webgpu">Nhanh (GPU)</option></select>
+<textarea id="src" rows="8">We are teachers
+Hello, we are here
+Welcome to Ocean Edu
+Open your book to page ten
+Listen and repeat after me
+What did you do yesterday?
+She has already finished her homework
+Work in pairs and ask your partner
+Very good, give him a big hand</textarea>
+<button id="run">Tải và dịch thử</button>
+<div id="st"></div>
+<div id="out"></div>
+<button id="copy">Chép kết quả để gửi</button>
+<button id="del">Xóa mô hình đã tải</button>
+<script type="module">
+const $=id=>document.getElementById(id), st=t=>$('st').textContent=t;
+const mem={get(){try{return localStorage.getItem('thu')}catch(e){return null}},set(v){try{v?localStorage.setItem('thu',v):localStorage.removeItem('thu')}catch(e){}}};
+if(mem.get()){st('⚠️ Lần trước trang bị đóng khi đang chạy '+mem.get()+'. Có thể máy không đủ bộ nhớ.');mem.set('')}
+if(!navigator.gpu)$('dev').options[1].disabled=true;
+let report='',pipe,loaded='';
+$('run').onclick=async()=>{
+  const dtype=$('ver').value,device=$('dev').value,name=dtype+' / '+device;
+  $('run').disabled=true;$('out').textContent='';mem.set(name);
+  report='Máy: '+navigator.userAgent+'\nBản: '+name+'\n';
+  try{
+    if(loaded!==name){
+      if(pipe){await pipe.dispose();pipe=null;loaded=''}
+      st('Đang tải thư viện…');
+      const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+      pipe=await pipeline('translation','Xenova/opus-mt-en-vi',{dtype,device,
+        progress_callback:p=>{if(p.status==='progress')st(`Đang tải ${p.file.split('/').pop()}: ${Math.round(p.progress)}%`)}});
+      loaded=name;
+    }
+    for(const line of $('src').value.split('\n').map(x=>x.trim()).filter(Boolean)){
+      st('Đang dịch: '+line);
+      const src=/[.!?]$/.test(line)?line:line+'.';
+      const t0=performance.now();
+      const out=await pipe(src,{max_new_tokens:Math.min(200,src.split(/\s+/).length*3+8),no_repeat_ngram_size:3,repetition_penalty:1.3});
+      const vi=out[0].translation_text,s=((performance.now()-t0)/1000).toFixed(1);
+      const d=document.createElement('div');d.className='r';
+      const v=document.createElement('b');v.textContent=vi;
+      d.append(line,document.createElement('br'),v,` (${s} giây)`);$('out').append(d);
+      report+=`${line} → ${vi} (${s}s)\n`;
+    }
+    st('✅ Xong bản '+name);
+  }catch(e){st('❌ Lỗi: '+e.message);report+='Lỗi: '+e.message+'\n'}
+  mem.set('');$('run').disabled=false;
+};
+$('copy').onclick=()=>navigator.clipboard.writeText(report).then(()=>st('Đã chép.'),()=>st('Không chép được.'));
+$('del').onclick=async()=>{if(window.caches)await caches.delete('transformers-cache');st('Đã xóa mô hình đã tải. App chính sẽ tải lại ở lần mở sau.')};
+</script>
+</body>
+</html>
