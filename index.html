@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trợ giảng Anh ngữ</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b2430;--mut:#687385;--ac:#e8720c;--line:#e3e7ee}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#1a2029;--ink:#e8ecf2;--mut:#97a2b3;--line:#2b3340}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:12px 12px 110px}
+h1{font-size:18px;margin:4px 0 8px}
+#status{color:var(--mut);font-size:14px}
+.warn{background:#fff3cd;color:#5c4500;padding:10px;border-radius:10px;margin:8px 0;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.en{font-size:17px}.en span{cursor:pointer}
+.vi{color:var(--ac);font-weight:600;margin-top:6px}
+details{margin-top:8px;font-size:14px}summary{color:var(--mut)}
+li{margin:4px 0}
+#live{color:var(--mut);font-style:italic;min-height:22px}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px}
+button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:12px;font-size:15px}
+#mic{flex:1;background:var(--ac);color:#fff;border:0;font-weight:700}
+#mic:disabled{opacity:.5}
+#pop{position:fixed;left:12px;right:12px;bottom:90px;display:none;box-shadow:0 6px 24px #0004}
+#login{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#login[hidden]{display:none}
+#login .box,#login form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px;text-align:center}
+#login form[hidden]{display:none}
+#login img{width:84px;height:84px;border-radius:50%;object-fit:cover;align-self:center}
+input{padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
+.main{background:var(--ac);color:#fff;border:0;font-weight:700}
+#lmsg,#code{color:var(--mut);font-size:14px;min-height:20px}
+.dev{display:flex;gap:8px;align-items:center;margin-top:8px}.dev span{flex:1}
+.author{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:13px;margin-top:24px}
+.author img{width:44px;height:44px;border-radius:50%;object-fit:cover}
+</style>
+</head>
+<body>
+<div id="login"><div class="box">
+<img src="icon.png" alt="" onerror="this.remove()">
+<h1>Ứng dụng nội bộ</h1>
+<div id="lmsg">Đang kết nối…</div>
+<form id="req" hidden>
+<input id="name" placeholder="Họ tên của bạn" maxlength="40" required>
+<button class="main">Gửi yêu cầu duyệt</button>
+</form>
+<form id="adm" hidden>
+<input id="email" type="email" value="duongdinhdbp@gmail.com" autocomplete="username" required>
+<input id="pass" type="password" placeholder="Mật khẩu admin" autocomplete="current-password" required>
+<button class="main">Đăng nhập admin</button>
+</form>
+<div id="code"></div>
+<button id="toadm" hidden>Quản trị</button>
+</div></div>
+<div id="panel" class="card" hidden><b>Danh sách máy</b><div id="devs"></div></div>
+<h1>Trợ giảng Anh ngữ</h1>
+<div id="status">Đang tải mô hình dịch (lần đầu khá lâu, nên dùng Wi-Fi)…</div>
+<div id="warn" class="warn" hidden></div>
+<div id="list"></div>
+<div id="live"></div>
+<div class="author"><img src="icon.png" alt="Tác giả" onerror="this.remove()"><span>Tác giả</span><button id="logout" hidden>Thoát admin</button></div>
+<div id="pop" class="card"></div>
+<footer>
+<button id="mic" disabled>🎤 Bắt đầu nghe</button>
+<button id="copy">Chép</button>
+<button id="clear">Xóa</button>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- Ngữ pháp (chạy bằng quy tắc, không cần mạng) ---------- */
+const IRR='went|saw|did|had|was|were|got|made|said|took|came|gave|found|told|thought|knew|left|felt|put|brought|began|kept|held|wrote|stood|heard|let|meant|set|met|ran|paid|sat|spoke|read|grew|lost|fell|sent|built|understood|drew|broke|spent|cut|rose|drove|bought|wore|chose|ate|drank|swam|sang|slept|taught|caught|flew|forgot';
+const PP=IRR+'|gone|seen|done|been|taken|given|known|written|spoken|eaten|drunk|broken|chosen|driven|fallen|forgotten|grown|flown|swum|sung|worn|become|run|come';
+const BE="(?:am|is|are|'m|'re|'s)";
+const RULES=[
+ [/\b(will|shall|won't|'ll)\s+have\s+(\w+ed|been)\b/i,'Tương lai hoàn thành','will have + V3: việc sẽ xong trước một mốc trong tương lai.'],
+ [/\b(have|has|'ve)\s+(not\s+)?been\s+\w+ing\b/i,'Hiện tại hoàn thành tiếp diễn','have/has been + V-ing: việc bắt đầu trước đây, vẫn đang diễn ra.'],
+ [new RegExp("(\\b(have|has|haven't|hasn't)|'ve|'s(?=\\s+(got|been|gone)\\b))\\s+(not\\s+|never\\s+|already\\s+|just\\s+|ever\\s+)?(\\w+ed|"+PP+")\\b",'i'),'Hiện tại hoàn thành','have/has + V3: việc đã xảy ra, còn liên quan đến hiện tại.'],
+ [new RegExp("\\bhad\\s+(not\\s+|never\\s+|already\\s+|just\\s+)?(\\w+ed|"+PP+")\\b",'i'),'Quá khứ hoàn thành','had + V3: việc xảy ra trước một việc khác trong quá khứ.'],
+ [new RegExp("\\b"+BE+"\\s+(not\\s+)?going\\s+to\\s+\\w+",'i'),'Tương lai gần','be going to + V: dự định, việc sắp xảy ra.'],
+ [/(\b(will|shall|won't)\b|'ll\b)/i,'Tương lai đơn','will + V: quyết định, dự đoán, lời hứa.'],
+ [new RegExp("\\b(was|were|wasn't|weren't)\\s+(not\\s+)?\\w+ing\\b",'i'),'Quá khứ tiếp diễn','was/were + V-ing: đang xảy ra tại một thời điểm trong quá khứ.'],
+ [new RegExp("(\\b(am|is|are|isn't|aren't)|'m|'re|'s)\\s+(not\\s+)?\\w+ing\\b",'i'),'Hiện tại tiếp diễn','am/is/are + V-ing: đang xảy ra lúc nói.'],
+ [new RegExp("\\b(am|is|are|was|were|be|been|being)\\s+(\\w+ed|taken|given|known|written|spoken|eaten|broken|chosen|made|built|seen|done)\\b",'i'),'Câu bị động','be + V3: nhấn vào đối tượng chịu tác động.'],
+ [new RegExp("(\\bdid\\b|\\bdidn't\\b|\\b("+IRR.replace('|read|','|').replace('|put|','|').replace('|let|','|').replace('|set|','|').replace('|cut|','|')+")\\b|\\b(yesterday|ago|last (night|week|month|year))\\b)",'i'),'Quá khứ','V2/V-ed hoặc did + V: việc đã kết thúc.'],
+ [/\b(do|does|don't|doesn't|always|usually|often|sometimes|never|every (day|week|morning))\b/i,'Hiện tại đơn','Thói quen, sự thật. Ngôi he/she/it: động từ thêm s/es.'],
+ [/^(please\s+)?(look|listen|read|write|open|close|repeat|say|stand|sit|come|turn|draw|point|circle|match|answer|ask|work|let's|don't)\b/i,'Câu mệnh lệnh / đề nghị','Bắt đầu bằng động từ nguyên mẫu; phủ định: Don\'t + V; rủ cùng làm: Let\'s + V.'],
+ [/\bif\b/i,'Câu điều kiện (if)','Loại 1: if + hiện tại, will + V. Loại 2: if + quá khứ, would + V.'],
+ [/\b(can|could|may|might|must|should|would)\b/i,'Động từ khuyết thiếu','Sau can/could/may/might/must/should/would là động từ nguyên mẫu.'],
+ [/\b(more \w+ than|less \w+ than|\w+er than|as \w+ as)\b/i,'So sánh hơn / bằng','adj-er than, more + adj + than, as + adj + as.'],
+ [/\b(the most \w+|the \w+est)\b/i,'So sánh nhất','the + adj-est / the most + adj.'],
+ [/\bthere\s+(is|are|was|were|'s)\b/i,'There is / There are','Nói "có cái gì". is + số ít, are + số nhiều.'],
+ [/\bused to\b/i,'used to + V','Thói quen trước đây, nay không còn.'],
+ [/^(what|where|when|why|who|which|how)\b/i,'Câu hỏi có từ để hỏi','Từ để hỏi + trợ động từ + chủ ngữ + động từ?'],
+ [/^(do|does|did|is|are|am|was|were|can|could|will|would|have|has|may|should)\b/i,'Câu hỏi Yes/No','Đảo trợ động từ lên trước chủ ngữ.']
+];
+const PHRASES={'look at':'nhìn vào','look for':'tìm kiếm','look after':'chăm sóc','listen to':'lắng nghe','turn on':'bật','turn off':'tắt','get up':'thức dậy','stand up':'đứng lên','sit down':'ngồi xuống','pick up':'nhặt lên, đón','put on':'mặc, đeo vào','take off':'cởi ra; cất cánh','come on':'nhanh lên, cố lên','go on':'tiếp tục','find out':'tìm ra','give up':'từ bỏ','fill in':'điền vào','write down':'ghi lại','work in pairs':'làm việc theo cặp','well done':'làm tốt lắm','of course':'tất nhiên','be good at':'giỏi về','interested in':'quan tâm đến'};
+function grammar(s){
+  const t=s.trim().replace(/’/g,"'");
+  let hit=RULES.filter(r=>r[0].test(t));
+  if(hit.some(r=>r[1]==='Tương lai gần'))hit=hit.filter(r=>r[1]!=='Hiện tại tiếp diễn');
+  if(hit.some(r=>r[1]==='Hiện tại hoàn thành'))hit=hit.filter(r=>r[1]!=='Quá khứ');
+  const g=hit.map(r=>`<li><b>${r[1]}</b>: ${esc(r[2])}</li>`);
+  const low=t.toLowerCase();
+  for(const p in PHRASES) if(new RegExp('\\b'+p+'\\b').test(low)) g.push(`<li>Cụm từ <b>${p}</b>: ${PHRASES[p]}</li>`);
+  return g.length?`<ul>${g.join('')}</ul>`:'<p>Chưa nhận ra cấu trúc đặc biệt.</p>';
+}
+
+/* ---------- Dịch ngay trên máy ---------- */
+let translator,chain=Promise.resolve();
+function tr(text){
+  const job=chain.then(async()=>(await translator(text,{max_new_tokens:200}))[0].translation_text);
+  chain=job.catch(()=>{});
+  return job;
+}
+(async()=>{
+  try{
+    const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    translator=await pipeline('translation','Xenova/opus-mt-en-vi',{dtype:'q8',device:'wasm',
+      progress_callback:p=>{if(p.status==='progress')$('status').textContent=`Đang tải ${p.file.split('/').pop()}: ${Math.round(p.progress)}%`}});
+    $('status').textContent='Sẵn sàng.';
+    $('mic').disabled=!SR;
+  }catch(e){$('status').textContent='Không tải được mô hình dịch: '+e.message}
+})();
+
+/* ---------- Lưu và hiển thị ---------- */
+let items=[];
+try{items=JSON.parse(localStorage.getItem('lesson'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('lesson',JSON.stringify(items))}catch(e){}};
+function card(it){
+  const d=document.createElement('div');d.className='card';
+  const words=it.en.split(/\s+/).map(w=>`<span>${esc(w)}</span>`).join(' ');
+  d.innerHTML=`<div class="en">${words}</div><div class="vi">${esc(it.vi||'Đang dịch…')}</div><details><summary>Ngữ pháp</summary>${grammar(it.en)}</details>`;
+  $('list').appendChild(d);
+  return d;
+}
+items.forEach(card);
+async function add(en){
+  const it={en,vi:''};items.push(it);
+  const d=card(it);d.scrollIntoView({behavior:'smooth',block:'center'});
+  try{it.vi=await tr(en)}catch(e){it.vi='(lỗi dịch)'}
+  d.querySelector('.vi').textContent=it.vi;save();
+}
+
+/* ---------- Nghe (nhận giọng nói có sẵn của iPhone) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+if(!SR||standalone){$('warn').hidden=false;$('warn').textContent=!SR?'Trình duyệt này không hỗ trợ nghe. Hãy mở bằng Safari.':'Đang mở dạng app toàn màn hình, micro có thể không nghe được. Nếu vậy, hãy mở trang trong Safari.'}
+let on=false,rec,text='',timer,lock;
+function listen(){
+  text='';
+  const r=rec=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;
+  r.onresult=e=>{
+    text=[...e.results].map(x=>x[0].transcript).join(' ').replace(/\s+/g,' ').trim();
+    $('live').textContent=text;
+    clearTimeout(timer);
+    // ngừng 1,5 giây hoặc câu quá dài thì chốt câu
+    timer=setTimeout(()=>r.stop(),text.split(' ').length>30?0:1500);
+  };
+  r.onerror=e=>{
+    if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
+      stop();$('status').textContent='Chưa dùng được micro. Bật Siri/Đọc chính tả trong Cài đặt và cho phép micro cho Safari.';
+    }else if(e.error==='network')$('status').textContent='Mạng yếu, đang thử lại…';
+  };
+  r.onend=()=>{
+    clearTimeout(timer);
+    if(text){add(text);text='';$('live').textContent=''}
+    if(on&&rec===r)setTimeout(()=>{if(on)listen()},250);
+  };
+  try{r.start()}catch(e){stop();$('status').textContent='Không bật được micro, bấm lại.'}
+}
+async function start(){
+  on=true;$('mic').textContent='⏹ Dừng';$('status').textContent='Đang nghe…';speechSynthesis.cancel();
+  listen();
+  try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+function stop(){
+  on=false;$('mic').textContent='🎤 Bắt đầu nghe';$('status').textContent='Đã dừng.';
+  if(rec)rec.stop();
+  if(lock)lock.release().catch(()=>{});
+}
+$('mic').onclick=()=>on?stop():start();
+
+/* ---------- Chạm vào từ để tra ---------- */
+$('list').onclick=async e=>{
+  if(!e.target.matches('.en span'))return;
+  const w=e.target.textContent.replace(/[^\p{L}'-]/gu,'');if(!w||!translator)return;
+  const p=$('pop');p.style.display='block';p.innerHTML=`<b>${esc(w)}</b>: đang tra…`;
+  if(!on){const u=new SpeechSynthesisUtterance(w);u.lang='en-US';speechSynthesis.speak(u)}
+  const vi=await tr(w.toLowerCase());
+  p.innerHTML=`<b>${esc(w)}</b>: ${esc(vi)}<br><small>Chạm để đóng</small>`;
+};
+$('pop').onclick=()=>$('pop').style.display='none';
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(items.map(i=>i.en+'\n→ '+i.vi).join('\n\n'));$('status').textContent='Đã chép nội dung buổi học.'}
+  catch(e){$('status').textContent='Không chép được.'}
+};
+$('clear').onclick=()=>{if(confirm('Xóa toàn bộ buổi học?')){items=[];save();$('list').innerHTML=''}};
+</script>
+<script type="module">
+/* ===== DÁN CẤU HÌNH FIREBASE CỦA BẠN VÀO ĐÂY ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCKjr8kF43wviGpqSEU40HnRJygFuiG7U8",
+  authDomain: "trogiangoceanedudb.firebaseapp.com",
+  projectId: "trogiangoceanedudb",
+  appId: "1:267708733291:web:f5fee01a9f3d2cd8559e2e"
+};
+/* ================================================= */
+
+const ADMIN="duongdinhdbp@gmail.com";
+
+const $=id=>document.getElementById(id);
+const msg=t=>$('lmsg').textContent=t;
+function lock(text){
+  if($('mic').textContent.includes('Dừng'))$('mic').click();
+  $('login').hidden=false;msg(text);
+}
+(async()=>{
+  if(!firebaseConfig.apiKey){msg('Chưa cấu hình Firebase trong file index.html.');return}
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    const {initializeApp}=await import(base+'firebase-app.js');
+    const A=await import(base+'firebase-auth.js');
+    const F=await import(base+'firebase-firestore.js');
+    const app=initializeApp(firebaseConfig),auth=A.getAuth(app),db=F.getFirestore(app);
+    let stops=[];
+
+    A.onAuthStateChanged(auth,u=>{
+      stops.forEach(f=>f());stops=[];
+      $('req').hidden=$('adm').hidden=$('panel').hidden=$('logout').hidden=true;
+      $('code').textContent='';
+      if(!u){
+        lock('Đang kết nối…');
+        A.signInAnonymously(auth).catch(()=>msg('Không kết nối được. Kiểm tra mạng rồi mở lại.'));
+        return;
+      }
+      if(u.email===ADMIN){
+        $('login').hidden=true;$('panel').hidden=$('logout').hidden=false;$('toadm').hidden=true;
+        stops.push(F.onSnapshot(F.collection(db,'devices'),showDevices,()=>$('devs').textContent='Không đọc được danh sách. Kiểm tra lại Rules.'));
+        return;
+      }
+      $('toadm').hidden=false;
+      const code=u.uid.slice(0,6).toUpperCase();
+      $('code').textContent='Mã máy: '+code;
+      stops.push(F.onSnapshot(F.doc(db,'devices',u.uid),{includeMetadataChanges:true},d=>{
+        // chỉ tin dữ liệu mới từ máy chủ, không tin bản lưu tạm
+        if(d.metadata.fromCache)return;
+        if(!d.exists()){lock('Máy này chưa có quyền. Nhập tên để gửi yêu cầu, hoặc liên hệ admin: '+ADMIN);$('req').hidden=false}
+        else if(!d.data().approved){lock('Đã gửi yêu cầu. Đợi admin duyệt, hoặc liên hệ: '+ADMIN);$('req').hidden=true}
+        else{$('login').hidden=true}
+      },()=>lock('Không kiểm tra được quyền. Liên hệ admin: '+ADMIN)));
+    });
+
+    function showDevices(q){
+      $('devs').textContent=q.empty?'Chưa có máy nào.':'';
+      q.forEach(d=>{
+        const x=d.data(),row=document.createElement('div');row.className='dev';
+        const t=document.createElement('span');
+        t.textContent=`${x.name} (${d.id.slice(0,6).toUpperCase()}) ${x.approved?'✅':'⏳'}`;
+        row.append(t);
+        const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn().catch(()=>alert('Không thực hiện được.'));row.append(b)};
+        if(!x.approved)btn('Duyệt',()=>F.updateDoc(d.ref,{approved:true}));
+        btn('Xóa',async()=>{if(confirm('Xóa máy của '+x.name+'?'))await F.deleteDoc(d.ref)});
+        $('devs').append(row);
+      });
+    }
+
+    $('req').onsubmit=async e=>{
+      e.preventDefault();
+      const name=$('name').value.trim();if(!name)return;
+      try{await F.setDoc(F.doc(db,'devices',auth.currentUser.uid),{name,approved:false})}
+      catch(err){msg('Gửi không được. Liên hệ admin: '+ADMIN)}
+    };
+    $('toadm').onclick=()=>{$('adm').hidden=!$('adm').hidden};
+    $('adm').onsubmit=async e=>{
+      e.preventDefault();
+      try{await A.signInWithEmailAndPassword(auth,$('email').value.trim(),$('pass').value);$('pass').value=''}
+      catch(err){msg('Sai email hoặc mật khẩu.')}
+    };
+    $('logout').onclick=()=>A.signOut(auth);
+  }catch(e){msg('Không kết nối được máy chủ.')}
+})();
+</script>
+</body>
+</html>
